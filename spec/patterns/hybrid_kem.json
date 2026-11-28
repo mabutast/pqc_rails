@@ -40,14 +40,18 @@
       "id": "combiner",
       "pattern": "共有鍵の導出（入力の順序・ラベル・曲線・アルゴリズム・両方の暗号文）",
       "source": "spec",
-      "source_ref": "docs/THREAT_MODEL.md「技術的な対応範囲」、hybrid_kem.rb の combine（NIST SP 800-227 は設計の参考。適合の照合は未実施）",
+      "source_ref": "docs/THREAT_MODEL.md「技術的な対応範囲」、hybrid_kem.rb の combine、RFC 5869（HKDF。既知の答えの計算に使った）。NIST SP 800-227 は設計の参考で、適合の照合はしていない",
       "tests": [
         {
           "file": "spec/pqc_rails/hybrid_kem_spec.rb",
           "name": "X25519・ML-KEMの順に連結した共有鍵を、ラベル・曲線・アルゴリズム・両方の暗号文を束ねたinfoでHKDF-SHA256にかける"
+        },
+        {
+          "file": "spec/pqc_rails/hybrid_kem_spec.rb",
+          "name": "固定の入力では、別の実装で計算した既知の答えと同じ共有鍵を導く"
         }
       ],
-      "guarantee": "共有鍵は、X25519・ML-KEM の順の連結を、ラベル・曲線・アルゴリズム名・両方の暗号文を NUL で束ねた info で HKDF-SHA256 にかけた値と一致する（テストは lib と同じ組み立てで期待値を作る。既知の答えとの照合は無いため、SP 800-227 への適合は確かめていない）",
+      "guarantee": "共有鍵は、X25519・ML-KEM の順の連結を、ラベル・曲線・アルゴリズム名（ml_kem_768 の形）・両方の暗号文を NUL で束ねた info で HKDF-SHA256（salt は空）にかけた値になる。固定の入力で、RFC 5869 を別に実装して計算し OpenSSL の kdf とも照合した既知の答えと一致する（式そのものの誤りも検出する）。SP 800-227 への適合は確かめていない",
       "mutants": [
         {
           "id": "swap-ikm",

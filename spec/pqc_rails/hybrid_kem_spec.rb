@@ -128,6 +128,24 @@ RSpec.describe PqcRails::HybridKem do
   end
 
   describe "共有鍵の導出" do
+    # 期待値は pqc_rails のコードを使わずに計算した既知の答え。RFC 5869 の HKDF-SHA256 を Python の標準ライブラリ
+    # (hmac・hashlib)で実装し、RFC 5869 Appendix A.1 のテストケースで確かめてから計算した。同じ入力で
+    # OpenSSL の `openssl kdf ... HKDF` とも一致する。
+    # 入力：ikm = X25519の共有鍵(0x01..0x20) || ML-KEMの共有鍵(0x21..0x40)、salt は空、
+    # info = "pqc_rails-hybrid-kem-v1" NUL "X25519" NUL "ml_kem_768" NUL X25519の暗号文(0x41..0x60) NUL ML-KEMの暗号文(0x00, 0x81..0x9f)
+    it "固定の入力では、別の実装で計算した既知の答えと同じ共有鍵を導く" do
+      classical_secret = (0x01..0x20).to_a.pack("C*")
+      pq_secret = (0x21..0x40).to_a.pack("C*")
+      classical_ciphertext = (0x41..0x60).to_a.pack("C*")
+      pq_ciphertext = ([0x00] + (0x81..0x9f).to_a).pack("C*")
+
+      shared = described_class.open(:ml_kem_768) do |hybrid|
+        hybrid.send(:combine, classical_secret, pq_secret, classical_ciphertext, pq_ciphertext)
+      end
+
+      expect(shared.unpack1("H*")).to eq("c3e01e92b6afe082c439142fbb592f879f8948fd4a5d330bca1d4387c91f1069") # pragma: allowlist secret
+    end
+
     it "X25519・ML-KEMの順に連結した共有鍵を、ラベル・曲線・アルゴリズム・両方の暗号文を束ねたinfoでHKDF-SHA256にかける" do
       described_class.open(pq_alg_name) do |hybrid|
         keypair = hybrid.generate_keypair
