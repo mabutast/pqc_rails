@@ -1,6 +1,6 @@
 # 壊し方の種類（pqc_rails の追加分）
 
-最後に読んだ fix の commit：e1a491f
+最後に読んだ fix の commit：908c690
 
 | 種類 | 例 | 由来 |
 |---|---|---|
@@ -27,3 +27,9 @@
 | 想定内の例外の rescue を消す | `rescue ConnectionNotEstablished, NoDatabaseError` → 消す（DB の無い環境で status が止まる） | pqc_rails 3870807（イメージのビルドなど DB の無い所で status が失敗した） |
 | 直列化で書き出す中身を絞る定義を消す | `def marshal_dump = @key_source` → 消す（読み込んだ鍵ペアごと Marshal される） | pqc_rails e1a491f（レコードを Rails.cache に入れると、属性ごとの key_provider が覚えた秘密鍵も書き出された） |
 | 渡された引数を書き換える（写しを作らない） | `options = options.dup; options.delete(:keypair)` → `options.delete(:keypair)`（呼び出し側が持ち続けるハッシュから値が消える） | pqc_rails 1bb2924（Rails のミドルウェアの設定から鍵とアルゴリズムが消え、status が既定のアルゴリズムを報告した） |
+| 後始末を ensure から外す（例外の時に残る） | `ensure SecretBuffer.wipe(ikm)` → 正常の時だけ `SecretBuffer.wipe(ikm)`（HKDF が例外を出すと連結した秘密が残る） | pqc_rails 7842ae8（途中の秘密を、例外の時も消すように ensure に移した） |
+| 判定できない対象を黙って外す（失敗を安全側に倒さない） | `.reject { \|p\| rails_key_provider?(p) }` → `.select { \|p\| p.respond_to?(:public_keys) }`（比べられない key_provider を除いて「同じ鍵ではない」とする）。任意の要素の欠け（`MissingKeyError`）で判定全体を false にする形も含む | pqc_rails c1dc3db（公開鍵を返さない key_provider を飛ばし、旧形式の Cookie を読んだ）、85df59b（現行のセッション鍵が無いと、旧鍵との比較ごと飛ばした） |
+| 型だけで判定する（中身を確かめない） | `provider.is_a?(KeyProvider) && keys.all? { \|k\| k.secret.is_a?(String) }` → `provider.is_a?(KeyProvider)`（Rails のクラスに pqc_rails の鍵を入れた場合を見逃す） | pqc_rails 97452fc（Rails の KeyProvider に入れた pqc_rails の鍵ペアを比べなかった） |
+| 検証にならない変換で確かめたことにする | `converted.valid_encoding?` を確かめる → `string.encode(Encoding::UTF_8)` だけ（同じ文字コードへの変換は中身を確かめない） | pqc_rails 799ef8d（UTF-8 と名乗る不正なバイト列が、JSON の例外に値ごと残った） |
+| 型の分岐の1つで確かめを飛ばす・変換で重なった値を黙って1つにする | `when Symbol then utf8(value.to_s, top_key)` → `value.to_s`。`raise ... if normalized.size != value.size` → 消す（`to_h` で後のキーが前の値を上書きする） | pqc_rails eb0df00（シンボルだけ UTF-8 の確認を通らず、UTF-8 にそろえて同じになるキーの値が1つ消えた） |
+| 同じ値を実行時と違う規則で読む | `raw.split(",")`（実行時と同じ）→ `raw.split(",", -1)`（末尾の空を残して別の判定になる） | pqc_rails 2dee7bc（生成器が、実行時は動く末尾のカンマを空の旧鍵としてエラーにした） |
