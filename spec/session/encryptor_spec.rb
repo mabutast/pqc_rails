@@ -364,12 +364,16 @@ RSpec.describe PqcRails::Session::Encryptor do
           )
         end
 
-        # 属性の型(暗号化のスキーム)を読み込んだモデルを返す。
+        # 属性の型(暗号化のスキーム)を読み込んだモデルを返す。匿名のクラスはどこからも参照されないとGCで回収され、
+        # descendants(属性ごとのkey_providerを集める対象)から消えるので、例の間は@modelsで持っておく。
         def attribute_model(provider, previous: false)
           Class.new(::ActiveRecord::Base) do
             self.table_name = "legacy_cookie_widgets"
             previous ? encrypts(:secret, previous: { key_provider: provider }) : encrypts(:secret, key_provider: provider)
-          end.tap { |model| model.type_for_attribute(:secret) }
+          end.tap do |model|
+            model.type_for_attribute(:secret)
+            (@models ||= []) << model
+          end
         end
 
         it "属性ごとのkey_providerの鍵と同じなら、期限内でも旧形式のCookieをMarshal.loadに渡さず拒否する" do
@@ -405,6 +409,26 @@ RSpec.describe PqcRails::Session::Encryptor do
           PqcRails.configuration.accept_legacy_cookies_until = Time.now + 60
 
           expect(legacy_encryptor.decrypt(forge_legacy(keypair.public_key, { "user_id" => 1 }))).to eq({ "user_id" => 1 })
+        end
+
+        it "Rails標準のEnvelopeEncryptionKeyProviderを指定した属性は比べず、期限内は旧形式のCookieを読む" do
+          # データ鍵を作るにはRailsの暗号化の全体設定が要るので、ほかのspecの設定に左右されないよう、AESの鍵を返す形にする。
+          provider = ::ActiveRecord::Encryption::EnvelopeEncryptionKeyProvider.new
+          allow(provider).to receive(:encryption_key).and_return(::ActiveRecord::Encryption::Key.new("a" * 32))
+          attribute_model(provider)
+          PqcRails.configuration.accept_legacy_cookies_until = Time.now + 60
+
+          expect(legacy_encryptor.decrypt(forge_legacy(keypair.public_key, { "user_id" => 1 }))).to eq({ "user_id" => 1 })
+        end
+
+        it "鍵を読めないRails標準のkey_providerを指定した属性があれば、比べられないので旧形式のCookieを拒否する" do
+          provider = ::ActiveRecord::Encryption::EnvelopeEncryptionKeyProvider.new
+          allow(provider).to receive(:encryption_key).and_raise(::ActiveRecord::Encryption::Errors::Configuration)
+          attribute_model(provider)
+          PqcRails.configuration.accept_legacy_cookies_until = Time.now + 60
+
+          expect { legacy_encryptor.decrypt(forge_legacy(keypair.public_key, { "user_id" => 1 })) }
+            .to raise_error(PqcRails::Error, /per-attribute/)
         end
 
         it "Rails標準のkey_providerにpqc_railsの鍵ペアを入れた属性があれば、比べられないので旧形式のCookieを拒否する" do

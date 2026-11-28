@@ -1,0 +1,572 @@
+{
+  "test_command": "bundle exec rspec spec/active_record/key_provider_spec.rb spec/active_record/key_rotation_spec.rb spec/active_record/context_spec.rb spec/session/encryptor_spec.rb spec/cipher_spec.rb",
+  "rows": [
+    {
+      "id": "spec-current-key-from-credentials",
+      "pattern": "環境変数が無く credentials に pqc_record_key がある",
+      "source": "spec",
+      "source_ref": "README.md「ActiveRecord::Encryption」",
+      "tests": [
+        {
+          "file": "spec/active_record/key_provider_spec.rb",
+          "name": "環境変数が無い場合はRails.application.credentialsから読む"
+        }
+      ],
+      "guarantee": "PQC_RECORD_KEY が無い時、encryption_key は credentials の pqc_record_key の鍵ペアになる",
+      "mutants": [
+        {
+          "id": "credentials-ignored",
+          "kind": "戻り値を空・nil・固定値にする",
+          "file": "lib/pqc_rails/key_source.rb",
+          "find": "ENV.fetch(env_var, nil) || credentials_value(credentials_key)",
+          "replace": "ENV.fetch(env_var, nil)",
+          "result": "killed"
+        }
+      ]
+    },
+    {
+      "id": "spec-env-overrides-credentials-current",
+      "pattern": "PQC_RECORD_KEY と credentials の両方に現行鍵がある",
+      "source": "spec",
+      "source_ref": "README.md「ActiveRecord::Encryption」、docs/MIGRATION.md「鍵の取得元の差し替え」",
+      "tests": [
+        {
+          "file": "spec/active_record/key_provider_spec.rb",
+          "name": "現行鍵は、credentialsにも鍵があっても環境変数の鍵を使う"
+        }
+      ],
+      "guarantee": "両方にある時、encryption_key は PQC_RECORD_KEY の鍵ペアになる",
+      "mutants": [
+        {
+          "id": "credentials-first",
+          "kind": "引数・順番を入れ替える",
+          "file": "lib/pqc_rails/key_source.rb",
+          "find": "ENV.fetch(env_var, nil) || credentials_value(credentials_key)",
+          "replace": "credentials_value(credentials_key) || ENV.fetch(env_var, nil)",
+          "result": "killed"
+        }
+      ]
+    },
+    {
+      "id": "spec-previous-keys-env-comma",
+      "pattern": "PQC_RECORD_PREVIOUS_KEYS にカンマ区切りで複数の旧鍵",
+      "source": "spec",
+      "source_ref": "docs/MIGRATION.md「鍵ローテーション」",
+      "tests": [
+        {
+          "file": "spec/active_record/key_provider_spec.rb",
+          "name": "環境変数のカンマ区切りの旧鍵を、書いた順にすべて現行鍵の後に並べる"
+        },
+        {
+          "file": "spec/active_record/key_rotation_spec.rb",
+          "name": "3世代(現行+旧鍵2世代)を併用しても、最も古い世代の鍵で暗号化されたレコードまで復号できる"
+        }
+      ],
+      "guarantee": "カンマ区切りの旧鍵（3つ）が、書いた順にすべて decryption_keys の現行鍵の後に並ぶ",
+      "mutants": [
+        {
+          "id": "first-previous-only",
+          "kind": "確かめる範囲を一部に狭める",
+          "file": "lib/pqc_rails/key_source.rb",
+          "find": "raw.is_a?(::Array) ? raw : raw.split(\",\")",
+          "replace": "raw.is_a?(::Array) ? raw : raw.split(\",\").first(1)",
+          "result": "killed"
+        }
+      ]
+    },
+    {
+      "id": "spec-previous-keys-credentials-array",
+      "pattern": "credentials の pqc_record_previous_keys が配列",
+      "source": "spec",
+      "source_ref": "docs/MIGRATION.md「鍵ローテーション」",
+      "tests": [
+        {
+          "file": "spec/active_record/key_provider_spec.rb",
+          "name": "credentialsの配列の旧鍵を、書いた順にすべて現行鍵の後に並べる"
+        }
+      ],
+      "guarantee": "配列で書いた旧鍵が、書いた順にすべて decryption_keys の現行鍵の後に並ぶ",
+      "mutants": [
+        {
+          "id": "array-first-only",
+          "kind": "確かめる範囲を一部に狭める",
+          "file": "lib/pqc_rails/key_source.rb",
+          "find": "raw.is_a?(::Array) ? raw : raw.split(\",\")",
+          "replace": "raw.is_a?(::Array) ? raw.first(1) : raw.split(\",\")",
+          "result": "killed"
+        }
+      ]
+    },
+    {
+      "id": "spec-env-overrides-credentials-previous",
+      "pattern": "PQC_RECORD_PREVIOUS_KEYS と credentials の pqc_record_previous_keys の両方がある",
+      "source": "spec",
+      "source_ref": "docs/MIGRATION.md「鍵の取得元の差し替え」（ENV → credentials）。仕様の文書からはあいまいだったが、実装（KeySource.fetch）は現行鍵と同じく環境変数を優先し、合わせない",
+      "tests": [
+        {
+          "file": "spec/active_record/key_provider_spec.rb",
+          "name": "旧鍵は、credentialsにも旧鍵があっても環境変数の旧鍵だけを使う"
+        }
+      ],
+      "guarantee": "両方がある時、旧鍵は PQC_RECORD_PREVIOUS_KEYS の分だけで、credentials の一覧は使わない（現行鍵と同じ KeySource.fetch を通る。credentials-first の壊し方で一緒に守る）",
+      "mutants": []
+    },
+    {
+      "id": "spec-decryption-keys-order",
+      "pattern": "decryption_keys の並び（現行鍵が先、続けて旧鍵）",
+      "source": "spec",
+      "source_ref": "docs/MIGRATION.md「鍵ローテーション」",
+      "tests": [
+        {
+          "file": "spec/active_record/key_provider_spec.rb",
+          "name": "旧鍵が設定されている場合は現行鍵に続けて旧鍵世代を返す(鍵ローテーション対応)"
+        },
+        {
+          "file": "spec/active_record/key_provider_spec.rb",
+          "name": "環境変数のカンマ区切りの旧鍵を、書いた順にすべて現行鍵の後に並べる"
+        }
+      ],
+      "guarantee": "decryption_keys の先頭は現行鍵、続けて書いた順の旧鍵",
+      "mutants": [
+        {
+          "id": "previous-first",
+          "kind": "引数・順番を入れ替える",
+          "file": "lib/pqc_rails/active_record/key_provider.rb",
+          "find": "[encryption_key] + @key_source.previous_keypairs.map { |keypair| build_key(keypair) }",
+          "replace": "@key_source.previous_keypairs.map { |keypair| build_key(keypair) } + [encryption_key]",
+          "result": "killed"
+        },
+        {
+          "id": "previous-dropped",
+          "kind": "対象の一覧から1つ抜く",
+          "file": "lib/pqc_rails/active_record/key_provider.rb",
+          "find": "[encryption_key] + @key_source.previous_keypairs.map { |keypair| build_key(keypair) }",
+          "replace": "[encryption_key]",
+          "result": "killed"
+        }
+      ]
+    },
+    {
+      "id": "spec-no-previous-keys",
+      "pattern": "旧鍵が未設定",
+      "source": "spec",
+      "source_ref": "docs/MIGRATION.md「鍵ローテーション」手順4",
+      "tests": [
+        {
+          "file": "spec/active_record/key_provider_spec.rb",
+          "name": "旧鍵が設定されていない場合は現行鍵のみを配列で返す"
+        }
+      ],
+      "guarantee": "旧鍵が無い時、エラーにならず decryption_keys は現行鍵の1つだけ",
+      "mutants": [
+        {
+          "id": "nil-previous-errors",
+          "kind": "nil と空の区別を変える",
+          "file": "lib/pqc_rails/key_source.rb",
+          "find": "entries = raw.nil? ? [] : ",
+          "replace": "entries = ",
+          "result": "killed"
+        }
+      ]
+    },
+    {
+      "id": "spec-rotation-old-ciphertext-readable",
+      "pattern": "ローテーションの後に、旧鍵で書いた暗号文を読む",
+      "source": "spec",
+      "source_ref": "docs/MIGRATION.md「鍵ローテーション」手順1〜4",
+      "tests": [
+        {
+          "file": "spec/active_record/key_rotation_spec.rb",
+          "name": "ローテーション後も旧鍵で暗号化された既存レコードを復号でき、新規レコードは新鍵で暗号化される"
+        },
+        {
+          "file": "spec/active_record/key_rotation_spec.rb",
+          "name": "旧鍵をPQC_RECORD_PREVIOUS_KEYSから外す(鍵失効)と、その鍵でしか復号できないレコードは読めなくなる"
+        },
+        {
+          "file": "spec/active_record/key_rotation_spec.rb",
+          "name": "一括再暗号化(MIGRATION.mdの手順)後は、旧鍵を失効させても新しい鍵で復号できる"
+        }
+      ],
+      "guarantee": "旧鍵に移した鍵で書いた値を読め、新しい値は現行鍵で書く。旧鍵から外すと読めない（decryption_keys の並びは spec-decryption-keys-order の壊し方で守る）",
+      "mutants": []
+    },
+    {
+      "id": "spec-missing-key-error",
+      "pattern": "環境変数にも credentials にも現行鍵が無い",
+      "source": "spec",
+      "source_ref": "README.md「エラーハンドリング」「rails pqc_rails:status」。仕様の文書からはあいまいだったが、作る時はエラーにせず、暗号化・復号の両方で出る",
+      "tests": [
+        {
+          "file": "spec/active_record/key_provider_spec.rb",
+          "name": "どちらにも鍵が無い場合はMissingKeyErrorを送出する"
+        },
+        {
+          "file": "spec/active_record/key_provider_spec.rb",
+          "name": "鍵が無くても作る時はエラーにせず、暗号化と復号の鍵を求めた時にMissingKeyErrorを送出する"
+        }
+      ],
+      "guarantee": "KeyProvider.new はエラーにならず、encryption_key・decryption_keys で PqcRails::MissingKeyError（環境変数の名前入り）",
+      "mutants": [
+        {
+          "id": "eager-load-key",
+          "kind": "確かめる前に使う（処理の順番を入れ替える）",
+          "file": "lib/pqc_rails/active_record/key_provider.rb",
+          "find": "      def initialize(key_source: default_key_source)\n        @key_source = key_source\n",
+          "replace": "      def initialize(key_source: default_key_source)\n        @key_source = key_source\n        key_source.current_keypair\n",
+          "result": "killed"
+        }
+      ]
+    },
+    {
+      "id": "spec-key-id-match-only",
+      "pattern": "暗号文の鍵 ID と一致する鍵だけを復号に使う",
+      "source": "spec",
+      "source_ref": "README.md「暗号文の形式」。鍵 ID で鍵を選ぶのは Cipher（cipher.json の key-id-tampered・other-key-not-tried 行）。ここは鍵 ID の値の作り方だけ",
+      "tests": [
+        {
+          "file": "spec/active_record/key_provider_spec.rb",
+          "name": "鍵IDは暗号文に書く鍵ID(CiphertextFormat.key_id)と同じ値になる"
+        },
+        {
+          "file": "spec/cipher_spec.rb",
+          "name": "鍵IDが一致しない鍵では復号を試みない"
+        }
+      ],
+      "guarantee": "Key#id は CiphertextFormat.key_id(公開鍵) と同じ値（store_key_references の鍵参照と暗号文の鍵 ID が一致する）",
+      "mutants": [
+        {
+          "id": "id-length",
+          "kind": "定数・長さ・回数を±1する",
+          "file": "lib/pqc_rails/active_record/key_provider.rb",
+          "find": "Digest::SHA1.hexdigest(secret.public_key).first(4)",
+          "replace": "Digest::SHA1.hexdigest(secret.public_key).first(5)",
+          "result": "killed"
+        }
+      ]
+    },
+    {
+      "id": "spec-missing-auth-key-on-encrypt",
+      "pattern": "現行鍵が認証鍵を持たない（0.3.0 以前の鍵）で :v1",
+      "source": "spec",
+      "source_ref": "README.md「暗号文の形式」。守るのは CiphertextFormat（cipher.json の spec-no-auth-key-no-new-format 行）",
+      "tests": [
+        {
+          "file": "spec/cipher_spec.rb",
+          "name": "認証鍵を持たない鍵(0.3.0以前の形式)では新しい形式で暗号化できない"
+        }
+      ],
+      "guarantee": "KeyProvider は認証鍵の無い鍵ペアもそのまま返し、拒否は Cipher の側で起きる（このファイルの壊し方は無い）",
+      "mutants": []
+    },
+    {
+      "id": "spec-legacy-key-without-auth-key",
+      "pattern": "旧形式の DB の暗号文を、認証鍵の無い鍵で読む",
+      "source": "spec",
+      "source_ref": "README.md「暗号文の形式」。どの鍵で旧形式を試すかは Cipher（cipher.json の legacy-record-key-generation 行）が決める",
+      "tests": [
+        {
+          "file": "spec/cipher_spec.rb",
+          "name": "鍵ローテーション中は、旧鍵(0.3.0の鍵)で旧形式の値を復号する"
+        },
+        {
+          "file": "spec/cipher_spec.rb",
+          "name": "認証鍵を持つ鍵では、公開鍵だけで作った旧形式の値を復号しない"
+        },
+        {
+          "file": "spec/cipher_spec.rb",
+          "name": "accept_legacy_records = false のとき、旧形式のデータを拒否する"
+        }
+      ],
+      "guarantee": "KeyProvider は旧鍵の 0.3.0 の鍵を decryption_keys に含める（旧形式を試す鍵の絞り込みは cipher.json の行で守る）",
+      "mutants": []
+    },
+    {
+      "id": "spec-custom-key-source",
+      "pattern": "key_source: に独自の鍵ソースを渡す",
+      "source": "spec",
+      "source_ref": "docs/MIGRATION.md「鍵の取得元の差し替え」",
+      "tests": [
+        {
+          "file": "spec/active_record/key_provider_spec.rb",
+          "name": "渡した鍵ソースの鍵だけを使い、環境変数とcredentialsの鍵は使わない"
+        }
+      ],
+      "guarantee": "encryption_key・decryption_keys は渡した鍵ソースの current_keypair・previous_keypairs の鍵になり、環境変数の鍵は使わない",
+      "mutants": [
+        {
+          "id": "ignore-key-source",
+          "kind": "戻り値を空・nil・固定値にする",
+          "file": "lib/pqc_rails/active_record/key_provider.rb",
+          "find": "      def initialize(key_source: default_key_source)\n        @key_source = key_source\n",
+          "replace": "      def initialize(key_source: default_key_source)\n        @key_source = default_key_source\n",
+          "result": "killed"
+        }
+      ]
+    },
+    {
+      "id": "spec-context-install-key-provider",
+      "pattern": "Context.install! が KeyProvider を全体の key_provider にする",
+      "source": "spec",
+      "source_ref": "docs/MIGRATION.md 冒頭・「一括再暗号化したい場合」、CHANGELOG.md 0.4.0。守るのは context.rb（このファイルの壊し方は無い）",
+      "tests": [
+        {
+          "file": "spec/active_record/context_spec.rb",
+          "name": "install!に渡したkey_providerを使う"
+        },
+        {
+          "file": "spec/active_record/context_spec.rb",
+          "name": "encryptsで宣言した属性がPQCで暗号化されてDBに保存される(平文を含まない)"
+        }
+      ],
+      "guarantee": "install! の後、全体の key_provider は KeyProvider（渡した時はそれ）になり、暗号化属性はその鍵で暗号化される",
+      "mutants": []
+    },
+    {
+      "id": "spec-per-attribute-key-provider",
+      "pattern": "属性ごとの key_provider（previous: を含む）",
+      "source": "spec",
+      "source_ref": "docs/MIGRATION.md「ロールバック」、README.md「API の安定性」",
+      "tests": [
+        {
+          "file": "spec/active_record/context_spec.rb",
+          "name": "属性ごとにKeyProvider.newを指定したレコードも6.1の形式でMarshal.dumpでき、鍵を含まない"
+        },
+        {
+          "file": "spec/session/encryptor_spec.rb",
+          "name": "属性ごとのprevious:に指定したkey_providerの鍵と同じでも拒否する"
+        }
+      ],
+      "guarantee": "属性ごとに渡した KeyProvider で読み書きでき、previous: の KeyProvider もたどられる（暗号化・復号そのものは Rails の仕組み。previous: をたどる壊し方は ciphertext_format.json の legacy-cookie-shared-key 行）",
+      "mutants": []
+    },
+    {
+      "id": "spec-marshal-no-keys-default-source",
+      "pattern": "鍵を読んだ後の KeyProvider（既定の鍵ソース）を持つレコードの Marshal",
+      "source": "spec",
+      "source_ref": "CHANGELOG.md 0.7.0 Security、docs/THREAT_MODEL.md",
+      "tests": [
+        {
+          "file": "spec/active_record/context_spec.rb",
+          "name": "KeyProviderは鍵を読んだ後でも、鍵を含めずにMarshalでき、読み戻すと同じ鍵を読む"
+        },
+        {
+          "file": "spec/active_record/context_spec.rb",
+          "name": "旧鍵を読んだ後のKeyProviderも、旧鍵を含めずにMarshalできる"
+        },
+        {
+          "file": "spec/active_record/context_spec.rb",
+          "name": "属性ごとにKeyProvider.newを指定したレコードも7.1の形式でMarshal.dumpでき、鍵を含まない"
+        }
+      ],
+      "guarantee": "鍵を読んだ後の KeyProvider とレコードの Marshal.dump に秘密鍵・認証鍵が入らず、読み戻すと同じ鍵を読む",
+      "mutants": [
+        {
+          "id": "dump-everything",
+          "kind": "直列化で書き出す中身を絞る定義を消す",
+          "file": "lib/pqc_rails/active_record/key_provider.rb",
+          "find": "      def marshal_dump\n        @key_source\n      end\n\n      def marshal_load(key_source)\n        @key_source = key_source\n      end\n",
+          "replace": "",
+          "result": "killed"
+        }
+      ]
+    },
+    {
+      "id": "spec-marshal-custom-source-as-is",
+      "pattern": "独自の鍵ソースを渡した KeyProvider の Marshal",
+      "source": "spec",
+      "source_ref": "CHANGELOG.md 0.7.0 Security、docs/THREAT_MODEL.md（独自の鍵ソースは鍵を含めずに Marshal できる必要がある）",
+      "tests": [],
+      "guarantee": "独自の鍵ソースはそのまま書かれる。鍵を含めずに Marshal できるかは鍵ソースの側の責任で、KeyProvider では止めない（PENDING.md の残しの指摘で「直さない」とした。テストなし）",
+      "mutants": []
+    },
+    {
+      "id": "spec-public-keys-for-session-compare",
+      "pattern": "#public_keys（セッションと同じ鍵かの判定に使う）",
+      "source": "spec",
+      "source_ref": "docs/MIGRATION.md「鍵の取得元の差し替え」、README.md「暗号文の形式」。仕様の文書からはあいまいだったが、旧鍵の公開鍵も含む",
+      "tests": [
+        {
+          "file": "spec/active_record/key_provider_spec.rb",
+          "name": "現行鍵と旧鍵の公開鍵だけを返す"
+        },
+        {
+          "file": "spec/active_record/key_provider_spec.rb",
+          "name": "現行鍵が無ければ、旧鍵の公開鍵だけを返す"
+        },
+        {
+          "file": "spec/session/encryptor_spec.rb",
+          "name": "DBの旧鍵と同じでも拒否する"
+        }
+      ],
+      "guarantee": "public_keys は現行鍵と旧鍵の公開鍵だけを返し（秘密鍵は返さない）、現行鍵が無くても旧鍵の分を返す",
+      "mutants": [
+        {
+          "id": "current-only",
+          "kind": "対象の一覧から1つ抜く",
+          "file": "lib/pqc_rails/active_record/key_provider.rb",
+          "find": "(current + @key_source.previous_keypairs).map(&:public_key)",
+          "replace": "current.map(&:public_key)",
+          "result": "killed"
+        },
+        {
+          "id": "secret-keys",
+          "kind": "戻り値を空・nil・固定値にする",
+          "file": "lib/pqc_rails/active_record/key_provider.rb",
+          "find": "(current + @key_source.previous_keypairs).map(&:public_key)",
+          "replace": "(current + @key_source.previous_keypairs).map(&:secret_key)",
+          "result": "killed"
+        },
+        {
+          "id": "missing-current-raises",
+          "kind": "想定内の例外の rescue を消す",
+          "file": "lib/pqc_rails/active_record/key_provider.rb",
+          "find": "        rescue PqcRails::MissingKeyError\n          []\n",
+          "replace": "",
+          "result": "killed"
+        }
+      ]
+    },
+    {
+      "id": "code-public-tags",
+      "pattern": "Key#public_tags と store_key_references の鍵参照",
+      "source": "code",
+      "source_ref": "Key#public_tags のメモ化、build_key の store_key_references",
+      "tests": [
+        {
+          "file": "spec/active_record/key_provider_spec.rb",
+          "name": "public_tagsは同じオブジェクトを返し、書いた値が残る"
+        },
+        {
+          "file": "spec/active_record/key_provider_spec.rb",
+          "name": "store_key_referencesが有効な場合、public_tagsに鍵参照(encrypted_data_key_id)が設定される"
+        }
+      ],
+      "guarantee": "public_tags は同じオブジェクトで書いた値が残り、store_key_references が有効なら鍵参照に鍵 ID が入る",
+      "mutants": [
+        {
+          "id": "no-memo",
+          "kind": "メモ化を消す（呼ぶたびに新しいオブジェクトを返す）",
+          "file": "lib/pqc_rails/active_record/key_provider.rb",
+          "find": "@public_tags ||= ::ActiveRecord::Encryption::Properties.new",
+          "replace": "::ActiveRecord::Encryption::Properties.new",
+          "result": "killed"
+        },
+        {
+          "id": "no-reference",
+          "kind": "条件を反転する・常に真／偽にする",
+          "file": "lib/pqc_rails/active_record/key_provider.rb",
+          "find": "if ::ActiveRecord::Encryption.config.store_key_references",
+          "replace": "if false",
+          "result": "killed"
+        }
+      ]
+    },
+    {
+      "id": "code-configured",
+      "pattern": "KeyProvider.configured（install! のものと今のコンテキストのもの）",
+      "source": "code",
+      "source_ref": "configured・current_context_provider",
+      "tests": [
+        {
+          "file": "spec/session/encryptor_spec.rb",
+          "name": "install!の鍵ソースと同じ鍵は、別のコンテキストの中でも拒否する"
+        }
+      ],
+      "guarantee": "install! の KeyProvider と今のコンテキストの KeyProvider の両方を返す（範囲を狭める壊し方は ciphertext_format.json の legacy-cookie-shared-key 行でも当てている）",
+      "mutants": [
+        {
+          "id": "installed-dropped",
+          "kind": "対象の一覧から1つ抜く",
+          "file": "lib/pqc_rails/active_record/key_provider.rb",
+          "find": "[installed, current_context_provider]",
+          "replace": "[current_context_provider]",
+          "result": "killed"
+        }
+      ]
+    },
+    {
+      "id": "code-per-attribute-rails-providers",
+      "pattern": "属性ごとの key_provider のうち Rails 標準のものを外す（KeyProvider・EnvelopeEncryptionKeyProvider）",
+      "source": "code",
+      "source_ref": "per_attribute・rails_key_provider?・rails_provider_keys",
+      "tests": [
+        {
+          "file": "spec/session/encryptor_spec.rb",
+          "name": "Rails標準のkey_providerを指定した属性は比べず、期限内は旧形式のCookieを読む"
+        },
+        {
+          "file": "spec/session/encryptor_spec.rb",
+          "name": "Rails標準のEnvelopeEncryptionKeyProviderを指定した属性は比べず、期限内は旧形式のCookieを読む"
+        },
+        {
+          "file": "spec/session/encryptor_spec.rb",
+          "name": "鍵を読めないRails標準のkey_providerを指定した属性があれば、比べられないので旧形式のCookieを拒否する"
+        },
+        {
+          "file": "spec/session/encryptor_spec.rb",
+          "name": "Rails標準のkey_providerにpqc_railsの鍵ペアとAESの鍵を混ぜた属性があれば、AESの鍵が最後でも拒否する"
+        }
+      ],
+      "guarantee": "鍵がすべて AES の文字列の Rails 標準の key_provider だけを外す。EnvelopeEncryptionKeyProvider も外す。鍵を読めない時は外さず（比べられないとして拒否する側）",
+      "mutants": [
+        {
+          "id": "envelope-not-recognized",
+          "kind": "型だけで判定する（中身を確かめない）",
+          "file": "lib/pqc_rails/active_record/key_provider.rb",
+          "find": "            [provider.encryption_key]\n",
+          "replace": "            nil\n",
+          "result": "killed"
+        },
+        {
+          "id": "unreadable-skipped",
+          "kind": "判定できない対象を黙って外す（失敗を安全側に倒さない）",
+          "file": "lib/pqc_rails/active_record/key_provider.rb",
+          "find": "        rescue StandardError\n          false\n",
+          "replace": "        rescue StandardError\n          true\n",
+          "result": "killed"
+        }
+      ]
+    },
+    {
+      "id": "code-encrypted-models",
+      "pattern": "encrypted_models（抽象クラスと暗号化属性の無いモデルを外す）",
+      "source": "code",
+      "source_ref": "encrypted_models",
+      "tests": [
+        {
+          "file": "spec/active_record/key_provider_spec.rb",
+          "name": "encryptsを書いたモデルだけを返し、暗号化属性の無いモデルと抽象クラスは返さない"
+        }
+      ],
+      "guarantee": "encrypts を書いた抽象でないモデルだけを返す",
+      "mutants": [
+        {
+          "id": "keep-abstract",
+          "kind": "確かめる処理を消す",
+          "file": "lib/pqc_rails/active_record/key_provider.rb",
+          "find": "                              .reject(&:abstract_class?)\n",
+          "replace": "",
+          "result": "killed"
+        },
+        {
+          "id": "keep-plain",
+          "kind": "確かめる処理を消す",
+          "file": "lib/pqc_rails/active_record/key_provider.rb",
+          "find": "model.respond_to?(:encrypted_attributes) && model.encrypted_attributes.present?",
+          "replace": "model.respond_to?(:encrypted_attributes)",
+          "result": "killed"
+        }
+      ]
+    },
+    {
+      "id": "code-without-active-record",
+      "pattern": "ActiveRecord・ActiveRecord::Encryption が読み込まれていない時のガード",
+      "source": "code",
+      "source_ref": "encrypted_models の `return [] unless defined?(::ActiveRecord::Base)`、current_context_provider の `return unless defined?(::ActiveRecord::Encryption)`",
+      "tests": [],
+      "guarantee": "テストなし。このテストの環境は ActiveRecord を必ず読み込むので、2つの then 側の分岐は通せない（分岐カバレッジで通らない3つのうち2つ。残る1つの EnvelopeEncryptionKeyProvider の分岐は code-per-attribute-rails-providers 行で通した）",
+      "mutants": []
+    }
+  ]
+}
