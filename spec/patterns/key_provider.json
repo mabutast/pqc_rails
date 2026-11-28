@@ -376,9 +376,23 @@
       "pattern": "独自の鍵ソースを渡した KeyProvider の Marshal",
       "source": "spec",
       "source_ref": "CHANGELOG.md 0.7.0 Security、docs/THREAT_MODEL.md（独自の鍵ソースは鍵を含めずに Marshal できる必要がある）",
-      "tests": [],
-      "guarantee": "独自の鍵ソースはそのまま書かれる。鍵を含めずに Marshal できるかは鍵ソースの側の責任で、KeyProvider では止めない（PENDING.md の残しの指摘で「直さない」とした。テストなし）",
-      "mutants": []
+      "tests": [
+        {
+          "file": "spec/active_record/key_provider_spec.rb",
+          "name": "独自の鍵ソースは、覚えた鍵を含めずに鍵ソースのまま書き、読み戻すとその鍵ソースから鍵を読む"
+        }
+      ],
+      "guarantee": "独自の鍵ソースはそのまま書かれ、覚えた鍵（@encryption_key）は書かれない。読み戻すと、その鍵ソースから鍵を読み直す。鍵ソース自身が鍵を含めずに Marshal できるかは鍵ソースの側の責任で、KeyProvider では止めない（docs/THREAT_MODEL.md に利用者の制約として書いてある）",
+      "mutants": [
+        {
+          "id": "marshal-dumps-cached-key",
+          "kind": "秘密を含む値を書き出す",
+          "file": "lib/pqc_rails/active_record/key_provider.rb",
+          "find": "      def marshal_dump\n        @key_source\n",
+          "replace": "      def marshal_dump\n        [@key_source, @encryption_key&.secret&.secret_key]\n",
+          "result": "killed"
+        }
+      ]
     },
     {
       "id": "spec-public-keys-for-session-compare",
@@ -471,9 +485,13 @@
         {
           "file": "spec/session/encryptor_spec.rb",
           "name": "install!の鍵ソースと同じ鍵は、別のコンテキストの中でも拒否する"
+        },
+        {
+          "file": "spec/active_record/key_provider_spec.rb",
+          "name": "今のコンテキストのkey_providerがRails標準のもの(公開鍵を返さない)なら含めない"
         }
       ],
-      "guarantee": "install! の KeyProvider と今のコンテキストの KeyProvider の両方を返す（範囲を狭める壊し方は ciphertext_format.json の legacy-cookie-shared-key 行でも当てている）",
+      "guarantee": "install! の KeyProvider と今のコンテキストの KeyProvider の両方を返す。公開鍵を返さない Rails 標準の key_provider は含めない（範囲を狭める壊し方は ciphertext_format.json の legacy-cookie-shared-key 行でも当てている）",
       "mutants": [
         {
           "id": "installed-dropped",
@@ -481,6 +499,37 @@
           "file": "lib/pqc_rails/active_record/key_provider.rb",
           "find": "[installed, current_context_provider]",
           "replace": "[current_context_provider]",
+          "result": "killed"
+        },
+        {
+          "id": "configured-select-dropped",
+          "kind": "絞り込みを消す",
+          "file": "lib/pqc_rails/active_record/key_provider.rb",
+          "find": ".compact.uniq.select { |provider| provider.respond_to?(:public_keys) }",
+          "replace": ".compact.uniq",
+          "result": "killed"
+        }
+      ]
+    },
+    {
+      "id": "code-context-provider-configuration-error",
+      "pattern": "今のコンテキストの key_provider を読むと設定のエラーになる時",
+      "source": "code",
+      "source_ref": "current_context_provider の rescue ::ActiveRecord::Encryption::Errors::Configuration",
+      "tests": [
+        {
+          "file": "spec/active_record/key_provider_spec.rb",
+          "name": "今のコンテキストのkey_providerを読むと設定のエラーになる時は、install!のものだけを返す"
+        }
+      ],
+      "guarantee": "Rails の暗号化の鍵を設定していない時も、configured は例外を出さず install! の KeyProvider だけを返す",
+      "mutants": [
+        {
+          "id": "context-rescue-dropped",
+          "kind": "例外の受け止めを消す",
+          "file": "lib/pqc_rails/active_record/key_provider.rb",
+          "find": "          ::ActiveRecord::Encryption.context.key_provider\n        rescue ::ActiveRecord::Encryption::Errors::Configuration\n          nil\n",
+          "replace": "          ::ActiveRecord::Encryption.context.key_provider\n",
           "result": "killed"
         }
       ]
@@ -564,9 +613,35 @@
       "pattern": "ActiveRecord・ActiveRecord::Encryption が読み込まれていない時のガード",
       "source": "code",
       "source_ref": "encrypted_models の `return [] unless defined?(::ActiveRecord::Base)`、current_context_provider の `return unless defined?(::ActiveRecord::Encryption)`",
-      "tests": [],
-      "guarantee": "テストなし。このテストの環境は ActiveRecord を必ず読み込むので、2つの then 側の分岐は通せない（分岐カバレッジで通らない3つのうち2つ。残る1つの EnvelopeEncryptionKeyProvider の分岐は code-per-attribute-rails-providers 行で通した）",
-      "mutants": []
+      "tests": [
+        {
+          "file": "spec/active_record/key_provider_spec.rb",
+          "name": "ActiveRecord::Encryptionが読み込まれていなければ、install!のものだけを返す"
+        },
+        {
+          "file": "spec/active_record/key_provider_spec.rb",
+          "name": "ActiveRecord::Baseが読み込まれていなければ、空の一覧を返す"
+        }
+      ],
+      "guarantee": "ActiveRecord（または ActiveRecord::Encryption）が読み込まれていない時、encrypted_models は空の一覧を返し、configured は今のコンテキストを読まずに install! のものだけを返す（テストでは hide_const で定数を隠して確かめる）",
+      "mutants": [
+        {
+          "id": "no-ar-base-guard",
+          "kind": "ガードを消す",
+          "file": "lib/pqc_rails/active_record/key_provider.rb",
+          "find": "          return [] unless defined?(::ActiveRecord::Base)\n",
+          "replace": "",
+          "result": "killed"
+        },
+        {
+          "id": "no-ar-encryption-guard",
+          "kind": "ガードを消す",
+          "file": "lib/pqc_rails/active_record/key_provider.rb",
+          "find": "          return unless defined?(::ActiveRecord::Encryption)\n",
+          "replace": "",
+          "result": "killed"
+        }
+      ]
     }
   ]
 }
