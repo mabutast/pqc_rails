@@ -200,6 +200,14 @@
           "find": "raise UnsupportedAlgorithmError, \"unsupported algorithm id: #{algorithm_id.inspect}\"",
           "replace": "raise \"unsupported algorithm id: #{algorithm_id.inspect}\"",
           "result": "killed"
+        },
+        {
+          "id": "empty-not-checked",
+          "kind": "nil と空の区別を変える",
+          "file": "lib/pqc_rails/ciphertext_format.rb",
+          "find": "return false if pq_name.nil? || pq_name.empty?",
+          "replace": "return false if pq_name.nil?",
+          "result": "killed"
         }
       ]
     },

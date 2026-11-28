@@ -260,6 +260,14 @@
           "find": "rescue OpenSSL::Cipher::CipherError, PqcRails::Error, ArgumentError, TypeError => e",
           "replace": "rescue OpenSSL::Cipher::CipherError => e",
           "result": "killed"
+        },
+        {
+          "id": "drop-expected-rescue",
+          "kind": "想定内の例外の rescue を消す",
+          "file": "lib/pqc_rails/cipher.rb",
+          "find": "        rescue OpenSSL::Cipher::CipherError, PqcRails::Error, ArgumentError, TypeError => e\n          last_error = e\n",
+          "replace": "",
+          "result": "killed"
         }
       ]
     },

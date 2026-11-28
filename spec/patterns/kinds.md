@@ -1,6 +1,6 @@
 # 壊し方の種類（pqc_rails の追加分）
 
-最後に読んだ fix の commit：6a53d05
+最後に読んだ fix の commit：e1a491f
 
 | 種類 | 例 | 由来 |
 |---|---|---|
@@ -17,3 +17,13 @@
 | 公開してよい一覧を、伏せる一覧にする（一覧に漏れた値が出る） | `return "[FILTERED]" unless PUBLIC_MEMBERS.include?(name)` → `return "[FILTERED]" if SECRET_MEMBERS.include?(name)`（伏せる一覧から1つ抜くと、その秘密が出る。壊し方では、抜いた値が生の値で出るよう表示の行も添える） | pqc_rails 1378750（伏せる秘密を列挙していたため、後から増える秘密のメンバーを伏せられない作りだった。漏れの前に直した） |
 | 例外の原因（cause）を残す | `raise invalid_key_error(raw), cause: nil` → `raise invalid_key_error(raw)`（rescue 中の送出は元の例外を cause に付け、そのメッセージの秘密も報告に出る） | pqc_rails 99da34f（鍵の値の先頭4バイトを長さとして読んだ数が、BlobPacking のエラーのメッセージとして cause から出た） |
 | 案内・説明の文言を、誤った対象を指す形に戻す（危ない使い方へ誘う） | 拒否の例外の案内「鍵は credentials・環境変数に置き、EnvCredentials を持たせる」→「to store a key pair, use PqcRails::KeySource.encode」（`encode` は秘密鍵を含む文字列を作るので、案内どおりキャッシュに入れると鍵が残る）。壊し方は、正しい案内に誤った案内を足す・正しい案内を消す | pqc_rails（0.7.0 の Marshal の拒否の案内が、秘密鍵をそのまま含む KeySource.encode を指していた） |
+| 候補を絞る条件を消す（全部の鍵・値で試す） | `try_keypairs(msg, CiphertextFormat.legacy_keypairs(keypairs))` → `try_keypairs(msg, keypairs)`（旧形式を、認証鍵を持つ鍵でも試す） | pqc_rails e86760b（旧形式の値を、認証鍵を持つ鍵でも復号した） |
+| 対象の一覧から1つ抜く | `[ActiveRecord::KeyProvider.new, *ActiveRecord::KeyProvider.configured]` → `[ActiveRecord::KeyProvider.new]`。`KEY_NAMES` から `pqc_record_key` を抜く | pqc_rails b8af38c・16637bf（DB と同じ鍵かを、設定した key_provider と install! の key_provider で比べていなかった）、47198db（生成器がセッションの鍵だけを作った） |
+| 変わりうる値をメモ化する（1回目の結果を使い回す） | `configured_record_public_keys` → `@configured_record_public_keys ||= ...`（スレッドやブロックで変わるコンテキストの結果を覚える） | pqc_rails b7c2387（with_encryption_context の中で鍵が変わっても、前の結果で判定した） |
+| 比べる前のそろえ（`.b`・正規化）を消す | `public_keys.map(&:b).include?(public_key.b)` → `public_keys.include?(public_key)`（文字コードが違うと同じバイト列が一致しない） | pqc_rails b7c2387（公開鍵の文字コードが違うと、同じ鍵と判定できなかった） |
+| nil と空の区別を変える | `env_value.nil?` → `env_value.to_s.empty?`（空の環境変数を未設定として扱う）、またはその逆 | pqc_rails 11216d3（空の環境変数を未設定として扱い、実行時の KeySource.fetch と食い違った） |
+| 部分の更新を全体の書き直しにする | `content + additions.to_yaml.delete_prefix("---\n")` → `parsed.merge(additions).to_yaml`（コメント・日付の値が消える・読めない） | pqc_rails 11216d3（生成器が credentials のコメントを消し、日付の値で止まった） |
+| 確かめる範囲を一部に狭める | `parse(updated) == parse(original).merge(additions)` → `additions.all? { \|k, v\| parse(updated)[k] == v }`（足した値だけを確かめ、既存の値の変化を見逃す） | pqc_rails 04f2bab（末尾改行の無いブロックスカラーに追記して、既存の値が変わった） |
+| 想定内の例外の rescue を消す | `rescue ConnectionNotEstablished, NoDatabaseError` → 消す（DB の無い環境で status が止まる） | pqc_rails 3870807（イメージのビルドなど DB の無い所で status が失敗した） |
+| 直列化で書き出す中身を絞る定義を消す | `def marshal_dump = @key_source` → 消す（読み込んだ鍵ペアごと Marshal される） | pqc_rails e1a491f（レコードを Rails.cache に入れると、属性ごとの key_provider が覚えた秘密鍵も書き出された） |
+| 渡された引数を書き換える（写しを作らない） | `options = options.dup; options.delete(:keypair)` → `options.delete(:keypair)`（呼び出し側が持ち続けるハッシュから値が消える） | pqc_rails 1bb2924（Rails のミドルウェアの設定から鍵とアルゴリズムが消え、status が既定のアルゴリズムを報告した） |
