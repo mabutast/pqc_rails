@@ -1054,8 +1054,8 @@
           "id": "status-current-key-required",
           "kind": "確かめる処理を消す",
           "file": "lib/pqc_rails/status_check.rb",
-          "find": "      keypairs = [current_session_keypair, *Session::KeyManager.previous_keypairs].compact\n",
-          "replace": "      keypairs = [Session::KeyManager.keypair, *Session::KeyManager.previous_keypairs]\n",
+          "find": "      keypairs = [options[:keypair] || current_session_keypair,\n                  *(options[:previous_keypairs] || Session::KeyManager.previous_keypairs)].compact\n",
+          "replace": "      keypairs = [options[:keypair] || Session::KeyManager.keypair,\n                  *(options[:previous_keypairs] || Session::KeyManager.previous_keypairs)]\n",
           "result": "killed"
         }
       ]
