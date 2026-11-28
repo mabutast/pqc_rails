@@ -406,10 +406,20 @@ RSpec.describe PqcRails::Generators::InstallGenerator do
       expect(status).to eq(1)
     end
 
-    it "環境変数のカンマ区切りの空の世代を知らせ、失敗で終了する" do
+    it "環境変数のカンマ区切りの末尾の空の要素は、実行時と同じく無視して成功で終了する" do
       credentials = build_credentials(@destination_root)
       allow(ENV).to receive(:fetch).and_call_original
       allow(ENV).to receive(:fetch).with("PQC_RECORD_PREVIOUS_KEYS", nil).and_return("#{valid_key},")
+
+      _output, status = run_capturing(credentials)
+
+      expect(status).to be_nil
+    end
+
+    it "環境変数のカンマ区切りの途中の空の世代を知らせ、失敗で終了する" do
+      credentials = build_credentials(@destination_root)
+      allow(ENV).to receive(:fetch).and_call_original
+      allow(ENV).to receive(:fetch).with("PQC_RECORD_PREVIOUS_KEYS", nil).and_return("#{valid_key},,#{valid_key}")
 
       output, status = run_capturing(credentials)
 

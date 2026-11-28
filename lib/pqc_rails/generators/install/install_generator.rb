@@ -82,11 +82,11 @@ module PqcRails
       end
 
       # 旧鍵の世代ごとに、使えない値を何世代目かで知らせる。0.3.0以前の形式の旧鍵は、旧形式の値を読むためのものなので知らせない。
-      # 実行時のKeySource.fetchと同じく、環境変数を先に見る。空の環境変数は旧鍵なしとして扱う。
+      # 世代の分け方は実行時(KeySource::EnvCredentials#previous_keypairs)と同じにする。環境変数を先に見て、
+      # カンマ区切りの末尾の空の要素は落とす(空の環境変数は旧鍵なし)。途中の空の要素は実行時に読めないので知らせる。
       def report_previous_keys(key, stored, unusable)
         raw = ENV.fetch(PREVIOUS_KEY_NAMES.fetch(key), nil) || stored[key] || stored[key.to_sym]
-        entries = raw.is_a?(::Array) ? raw : raw.to_s.split(",", -1)
-        entries = [] if raw.to_s.empty?
+        entries = raw.is_a?(::Array) ? raw : raw.to_s.split(",")
 
         entries.each_with_index do |entry, index|
           state = key_state(entry.to_s.strip)
