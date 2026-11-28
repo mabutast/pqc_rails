@@ -313,6 +313,42 @@ RSpec.describe PqcRails::StatusCheck do
         expect(calls).to include(:per_attribute)
       end
 
+      def use_cookie_store_options(options)
+        item = double("middleware_item", klass: PqcRails::Session::PqcCookieStore, args: [options])
+        allow(Rails).to receive(:application).and_return(double("Rails.application", middleware: [item], credentials: {}))
+      end
+
+      it "期限内でも、Cookieストアに直接渡した旧形式の鍵がDBと同じなら、読まないことを警告する" do
+        legacy = PqcRails::HybridKem::Keypair.new(keypair.public_key, keypair.secret_key)
+        ENV["PQC_SESSION_KEY"] = PqcRails::KeySource.encode(PqcRails::HybridKem.open(:ml_kem_512, &:generate_keypair))
+        ENV["PQC_RECORD_KEY"] = PqcRails::KeySource.encode(legacy)
+        use_cookie_store_options(keypair: legacy)
+        PqcRails.configuration.accept_legacy_cookies_until = Time.now + 3600
+
+        expect(legacy_cookie_result.ok).to be(false)
+        expect(legacy_cookie_result.detail).to include("同じ鍵", "読みません")
+      end
+
+      it "期限内でも、Cookieストアに直接渡した旧形式の旧鍵がDBと同じなら、読まないことを警告する" do
+        legacy = PqcRails::HybridKem::Keypair.new(keypair.public_key, keypair.secret_key)
+        ENV["PQC_RECORD_KEY"] = PqcRails::KeySource.encode(legacy)
+        use_cookie_store_options(keypair: PqcRails::HybridKem.open(:ml_kem_512, &:generate_keypair), previous_keypairs: [legacy])
+        PqcRails.configuration.accept_legacy_cookies_until = Time.now + 3600
+
+        expect(legacy_cookie_result.ok).to be(false)
+        expect(legacy_cookie_result.detail).to include("同じ鍵", "読みません")
+      end
+
+      it ":v0で、Cookieストアに直接渡した鍵が認証鍵を持つなら、保存がエラーになることを報告する" do
+        legacy = PqcRails::HybridKem::Keypair.new(keypair.public_key, keypair.secret_key)
+        ENV["PQC_SESSION_KEY"] = PqcRails::KeySource.encode(legacy)
+        use_cookie_store_options(keypair: keypair)
+        PqcRails.configuration.ciphertext_format = :v0
+
+        expect(legacy_cookie_result.ok).to be(false)
+        expect(legacy_cookie_result.detail).to include("セッション鍵", "エラー")
+      end
+
       it "期限内に属性ごとのkey_providerの鍵を確かめられなければ、読まないことを警告する" do
         legacy = PqcRails::HybridKem::Keypair.new(keypair.public_key, keypair.secret_key)
         ENV["PQC_SESSION_KEY"] = PqcRails::KeySource.encode(legacy)
