@@ -450,17 +450,52 @@ RSpec.describe PqcRails::Generators::InstallGenerator do
 
     it "生成した鍵を入れた文字列を、書いた後にゼロで埋める" do
       credentials = build_credentials(@destination_root)
-      wiped = []
+      before_wipe = []
+      passed = []
       allow(PqcRails::SecretBuffer).to receive(:wipe).and_wrap_original do |original, *strings|
-        wiped.concat(strings.compact.map(&:dup))
+        before_wipe.concat(strings.compact.map(&:dup))
+        passed.concat(strings.compact)
         original.call(*strings)
       end
 
       run_generator(credentials)
 
       record_key = reloaded(credentials).config[:pqc_record_key]
-      expect(wiped).to include(record_key)
-      expect(wiped).to include(a_string_including("pqc_session_key: ", "pqc_record_key: #{record_key}"))
+      expect(before_wipe).to include(record_key)
+      expect(before_wipe).to include(a_string_including("pqc_session_key: ", "pqc_record_key: #{record_key}"))
+      key_holders = passed.select.with_index { |_, i| before_wipe[i].include?(record_key) }
+      expect(key_holders).not_to be_empty
+      expect(key_holders).to all(satisfy { |string| string.bytes.uniq == [0] })
+    end
+
+    it "生成した鍵の文字列そのものを、書いた後にゼロで埋める" do
+      generated = []
+      allow(PqcRails::KeySource).to receive(:encode).and_wrap_original do |original, keypair|
+        original.call(keypair).tap { |key| generated << key }
+      end
+
+      run_generator(build_credentials(@destination_root))
+
+      expect(generated.size).to eq(2)
+      expect(generated).to all(satisfy { |string| string.bytes.uniq == [0] })
+    end
+
+    it "credentialsを読んだハッシュの鍵の値そのものを、確かめた後にゼロで埋める" do
+      credentials = build_credentials(@destination_root)
+      credentials.change do |tmp_path|
+        tmp_path.write({ "pqc_session_key" => valid_key, "pqc_record_previous_keys" => [valid_key] }.to_yaml)
+      end
+      parsed = []
+      reloaded_credentials = reloaded(credentials)
+      allow(YAML).to receive(:safe_load).and_wrap_original do |original, *args, **options|
+        original.call(*args, **options).tap { |hash| parsed << hash }
+      end
+
+      run_generator(reloaded_credentials)
+
+      values = parsed.flat_map { |hash| hash.values.flat_map { |value| Array(value) } }
+      expect(values.size).to be >= 4
+      expect(values).to all(satisfy { |string| string.bytes.uniq == [0] })
     end
   end
 

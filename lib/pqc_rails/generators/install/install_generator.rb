@@ -61,6 +61,7 @@ module PqcRails
         raise Thor::Error, "pqc_rails cannot use #{unusable.uniq.join(', ')}. Fix the values reported above (see #{MIGRATION_URL})"
       ensure
         PqcRails::SecretBuffer.wipe(original)
+        wipe_values(stored)
       end
 
       private
@@ -137,7 +138,8 @@ module PqcRails
         content = original.empty? || original.end_with?("\n") ? original : "#{original}\n"
         additions = keys.to_h { |key| [key, generate_encoded_key] }
         yaml = additions.to_yaml
-        updated = content + yaml.delete_prefix("---\n")
+        appended = yaml.delete_prefix("---\n")
+        updated = content + appended
         unless appended_safely?(original, updated, additions)
           raise Thor::Error, "could not append keys to Rails credentials without changing existing values. " \
                              "Nothing was written. Add #{keys.join(' and ')} manually (see #{MIGRATION_URL})"
@@ -145,14 +147,28 @@ module PqcRails
 
         credentials.write(updated)
       ensure
-        PqcRails::SecretBuffer.wipe(content, yaml, updated, *additions&.values)
+        PqcRails::SecretBuffer.wipe(content, yaml, appended, updated, *additions&.values)
       end
 
       # 追記後のYAMLが、既存の値をすべて保ち、新しい鍵だけが増えた内容であることを確かめる。
       def appended_safely?(original, updated, additions)
-        parse_credentials(updated) == parse_credentials(original).merge(additions)
+        after = parse_credentials(updated)
+        before = parse_credentials(original)
+        after == before.merge(additions)
       rescue Psych::Exception, TypeError, NoMethodError
         false
+      ensure
+        wipe_values(after)
+        wipe_values(before)
+      end
+
+      # credentialsを読んだハッシュの、最上位の文字列の値と配列の中の文字列をゼロで埋める(鍵の値のコピーを残さない)。
+      def wipe_values(hash)
+        return unless hash.is_a?(::Hash)
+
+        hash.each_value do |value|
+          PqcRails::SecretBuffer.wipe(*Array(value).grep(::String))
+        end
       end
 
       def generate_encoded_key
