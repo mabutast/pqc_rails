@@ -109,9 +109,9 @@ module PqcRails
         text.split(",")
       end
 
-      # 前後に空白がある時だけstripする(stripは変える所が無くても元の中身を共有する写しを作るため)。
+      # 前後に空白かNULがある時だけstripする(stripは変える所が無くても元の中身を共有する写しを作るため)。
       def strip_if_needed(value)
-        value.match?(/\A\s|\s\z/) ? value.strip : value
+        value.match?(/\A[\s\0]|[\s\0]\z/) ? value.strip : value
       end
 
       UNUSABLE_STATES = %i[empty seed_only invalid].freeze
@@ -154,7 +154,8 @@ module PqcRails
       # 鍵の値はBase64(英数字と+/=)なので、YAMLの引用符の無い文字列としてそのまま書ける(appended_safely?でも確かめる)。
       def write_keys(original, keys)
         additions = keys.to_h { |key| [key, generate_encoded_key] }
-        updated = String.new(original)
+        # String.new(original)やdupは元の中身を共有するので、容量を指定した空の文字列に写す。
+        updated = String.new(capacity: original.bytesize + 1) << original
         updated << "\n" unless original.empty? || original.end_with?("\n")
         additions.each { |key, value| updated << key << ": " << value << "\n" }
         unless appended_safely?(original, updated, additions)
