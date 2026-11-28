@@ -87,15 +87,31 @@ module PqcRails
       # カンマ区切りの末尾の空の要素は落とす(空の環境変数は旧鍵なし)。途中の空の要素は実行時に読めないので知らせる。
       def report_previous_keys(key, stored, unusable)
         raw = ENV.fetch(PREVIOUS_KEY_NAMES.fetch(key), nil) || stored[key] || stored[key.to_sym]
-        entries = raw.is_a?(::Array) ? raw : raw.to_s.split(",")
+        entries = previous_key_entries(raw)
 
         entries.each_with_index do |entry, index|
-          state = key_state(entry.to_s.strip)
+          state = key_state(strip_if_needed(entry.to_s))
           next unless UNUSABLE_STATES.include?(state)
 
           unusable << key
           say_status :warning, "#{key} ##{index + 1} #{PREVIOUS_KEY_MESSAGES.fetch(state)}", :red
         end
+      end
+
+      # 区切りが無ければ分けない。Rubyは部分文字列を作ると元の中身を内部の凍結した文字列に移し、ゼロで埋められなくなるため。
+      def previous_key_entries(raw)
+        return raw if raw.is_a?(::Array)
+
+        text = raw.to_s
+        return [] if text.empty?
+        return [text] unless text.include?(",")
+
+        text.split(",")
+      end
+
+      # 前後に空白がある時だけstripする(stripは変える所が無くても元の中身を共有する写しを作るため)。
+      def strip_if_needed(value)
+        value.match?(/\A\s|\s\z/) ? value.strip : value
       end
 
       UNUSABLE_STATES = %i[empty seed_only invalid].freeze
@@ -134,12 +150,13 @@ module PqcRails
 
       # YAML全体を書き直すとコメントが消えるので、新しい鍵を末尾に追記する。
       # EncryptedFile#changeは復号した内容を一時ファイルに平文で書くので使わず、暗号化した内容だけを書く。
+      # 追記する行は<<で組み立てる。部分文字列(delete_prefixなど)は元の中身をゼロで埋められない写しに移すため。
+      # 鍵の値はBase64(英数字と+/=)なので、YAMLの引用符の無い文字列としてそのまま書ける(appended_safely?でも確かめる)。
       def write_keys(original, keys)
-        content = original.empty? || original.end_with?("\n") ? original : "#{original}\n"
         additions = keys.to_h { |key| [key, generate_encoded_key] }
-        yaml = additions.to_yaml
-        appended = yaml.delete_prefix("---\n")
-        updated = content + appended
+        updated = String.new(original)
+        updated << "\n" unless original.empty? || original.end_with?("\n")
+        additions.each { |key, value| updated << key << ": " << value << "\n" }
         unless appended_safely?(original, updated, additions)
           raise Thor::Error, "could not append keys to Rails credentials without changing existing values. " \
                              "Nothing was written. Add #{keys.join(' and ')} manually (see #{MIGRATION_URL})"
@@ -147,7 +164,7 @@ module PqcRails
 
         credentials.write(updated)
       ensure
-        PqcRails::SecretBuffer.wipe(content, yaml, appended, updated, *additions&.values)
+        PqcRails::SecretBuffer.wipe(updated, *additions&.values)
       end
 
       # 追記後のYAMLが、既存の値をすべて保ち、新しい鍵だけが増えた内容であることを確かめる。
