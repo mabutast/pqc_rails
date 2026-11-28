@@ -37,6 +37,17 @@ RSpec.describe PqcRails::Session::PqcCookieStore do
     end
   end
 
+  describe "渡された設定" do
+    it "Railsのミドルウェアの設定から鍵とアルゴリズムを取り除かない" do
+      options = { key: session_key, keypair: keypair, pq_alg_name: :ml_kem_512 }
+      stack = ActionDispatch::MiddlewareStack.new { |middleware| middleware.use described_class, options }
+
+      stack.build(->(_env) { [200, {}, []] })
+
+      expect(stack.first.args.last).to include(keypair: keypair, pq_alg_name: :ml_kem_512)
+    end
+  end
+
   describe "Cookieへの書き込み" do
     it "セッション値がPQC暗号化された不透明な値としてSet-Cookieに書き込まれる" do
       app = build_app(keypair, session_key)

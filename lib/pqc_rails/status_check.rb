@@ -149,7 +149,7 @@ module PqcRails
     end
 
     def session_key_blocks_legacy?
-      !Session::Encryptor.new(Session::KeyManager.keypair).legacy_write_blocker.nil?
+      !Session::Encryptor.new(session_store_options[:keypair] || Session::KeyManager.keypair).legacy_write_blocker.nil?
     rescue PqcRails::Error, ArgumentError, TypeError
       false
     end
@@ -181,8 +181,11 @@ module PqcRails
     # 旧形式のCookieを読むはずの鍵(認証鍵を持たないセッション鍵)が、DBの鍵と同じかどうか。
     # 属性ごとのkey_providerも比べる(モデルはattribute_key_check_errorで読み込み済み)。
     # 現行のセッション鍵が未設定でも、旧鍵の世代は比べる(未設定のまま旧鍵だけで旧形式のCookieを読みうるため)。
+    # :pqc_cookie_storeに鍵を直接渡していれば、PqcCookieStoreと同じくその鍵を使う。
     def legacy_session_key_shared?
-      keypairs = [current_session_keypair, *Session::KeyManager.previous_keypairs].compact
+      options = session_store_options
+      keypairs = [options[:keypair] || current_session_keypair,
+                  *(options[:previous_keypairs] || Session::KeyManager.previous_keypairs)].compact
       keypairs.any? { |keypair| keypair.authentication_key.nil? && Session::Encryptor.new(keypair).legacy_write_blocker }
     rescue PqcRails::Error, ArgumentError, TypeError
       false
@@ -259,8 +262,9 @@ module PqcRails
 
       Result.new(name: name, ok: false,
                  detail: "#{short.join(', ')}。text列に変更してください(docs/MIGRATION.md)")
-    rescue ::ActiveRecord::ConnectionNotEstablished, ::ActiveRecord::NoDatabaseError
-      Result.new(name: name, ok: true, detail: "DBに接続できないので確かめていません")
+    rescue ::ActiveRecord::ConnectionNotEstablished, ::ActiveRecord::NoDatabaseError, ::ActiveRecord::AdapterNotSpecified => e
+      Result.new(name: name, ok: true,
+                 detail: "DBに接続できないので確かめていません(#{e.class})。DBに接続できる環境で、もう一度実行してください")
     rescue StandardError => e
       Result.new(name: name, ok: false, detail: "確認できませんでした(#{e.class})")
     end
@@ -279,14 +283,23 @@ module PqcRails
     end
 
     def session_algorithm_id
-      app = rails_application
-      item = app&.middleware&.find { |m| m.klass == PqcRails::Session::PqcCookieStore }
-      return "pqc_railsを使っていません" unless item
+      return "pqc_railsを使っていません" unless cookie_store_item
 
-      options = item.respond_to?(:args) ? item.args.grep(::Hash).last : nil
-      CiphertextFormat.algorithm_id((options || {})[:pq_alg_name] || Session::Encryptor::DEFAULT_PQ_ALG_NAME)
+      CiphertextFormat.algorithm_id(session_store_options[:pq_alg_name] || Session::Encryptor::DEFAULT_PQ_ALG_NAME)
     rescue StandardError
       "確認できませんでした"
+    end
+
+    def cookie_store_item
+      rails_application&.middleware&.find { |m| m.klass == PqcRails::Session::PqcCookieStore }
+    end
+
+    # :pqc_cookie_storeに渡した設定(keypair・previous_keypairs・pq_alg_name)。使っていなければ空のハッシュ。
+    def session_store_options
+      item = cookie_store_item
+      (item.respond_to?(:args) && item.args.grep(::Hash).last) || {}
+    rescue StandardError
+      {}
     end
 
     def rails_application

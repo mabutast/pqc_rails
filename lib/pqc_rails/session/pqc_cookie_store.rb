@@ -22,7 +22,10 @@ module PqcRails
     # previous_keypairsはDB側のようにprevious:機構で永続する必要はなく、ローテーション後
     # 発行済みの旧セッションCookieが自然に失効するまでの一時的な設定という位置づけ。
     class PqcCookieStore < ActionDispatch::Session::CookieStore
+      # Railsはミドルウェアの設定(config.session_options)と同じハッシュを渡すので、写しから取り出す。
+      # 元のハッシュに鍵とアルゴリズムを残し、rails pqc_rails:statusが読めるようにする。
       def initialize(app, options = {})
+        options = options.dup
         keypair = options.delete(:keypair) || KeyManager.keypair
         previous_keypairs = options.delete(:previous_keypairs) || KeyManager.previous_keypairs
         pq_alg_name = options.delete(:pq_alg_name) || Encryptor::DEFAULT_PQ_ALG_NAME
