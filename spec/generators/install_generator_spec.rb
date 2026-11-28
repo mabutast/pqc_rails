@@ -208,6 +208,14 @@ RSpec.describe PqcRails::Generators::InstallGenerator do
       expect(reloaded(credentials).read.scan("pqc_record_key").size).to eq(1)
     end
 
+    it "失敗の最後の文は、直し方の載っていない移行の手引きを案内しない" do
+      credentials = write_credentials(build_credentials(@destination_root), "pqc_record_key:\n")
+
+      output, _status = run_capturing(credentials)
+
+      expect(output.lines.last.chomp).to eq("pqc_rails cannot use pqc_record_key. Fix the values reported above")
+    end
+
     it "空の環境変数は設定済みとして扱い、credentialsに書き込まず、失敗で終了する" do
       credentials = build_credentials(@destination_root)
       allow(ENV).to receive(:fetch).and_call_original
