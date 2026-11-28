@@ -58,7 +58,7 @@ module PqcRails
         missing.each { |key| say_status :credentials, "Added #{key} to Rails credentials" }
         return if unusable.empty?
 
-        raise Thor::Error, "pqc_rails cannot use #{unusable.uniq.join(', ')}. Fix the values reported above (see #{MIGRATION_URL})"
+        raise Thor::Error, "pqc_rails cannot use #{unusable.uniq.join(', ')}. Fix the values reported above"
       ensure
         PqcRails::SecretBuffer.wipe(original)
         wipe_values(stored)
