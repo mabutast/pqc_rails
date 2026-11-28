@@ -183,6 +183,60 @@ RSpec.describe PqcRails::ActiveRecord::KeyProvider do
     end
   end
 
+  describe ".configured" do
+    let(:installed) { described_class.new(key_source: Struct.new(:current_keypair, :previous_keypairs).new(keypair, [])) }
+
+    around do |example|
+      original = described_class.installed
+      described_class.installed = installed
+      example.run
+    ensure
+      described_class.installed = original
+    end
+
+    it "今のコンテキストのkey_providerがRails標準のもの(公開鍵を返さない)なら含めない" do
+      rails_provider = ::ActiveRecord::Encryption::KeyProvider.new(::ActiveRecord::Encryption::Key.new("a" * 32))
+      allow(::ActiveRecord::Encryption).to receive(:context).and_return(double("context", key_provider: rails_provider))
+
+      expect(described_class.configured).to eq([installed])
+    end
+
+    it "今のコンテキストのkey_providerを読むと設定のエラーになる時は、install!のものだけを返す" do
+      context = double("context")
+      allow(context).to receive(:key_provider).and_raise(::ActiveRecord::Encryption::Errors::Configuration, "missing key")
+      allow(::ActiveRecord::Encryption).to receive(:context).and_return(context)
+
+      expect(described_class.configured).to eq([installed])
+    end
+
+    it "ActiveRecord::Encryptionが読み込まれていなければ、install!のものだけを返す" do
+      hide_const("ActiveRecord::Encryption")
+
+      expect(described_class.configured).to eq([installed])
+    end
+  end
+
+  describe "Marshal" do
+    it "独自の鍵ソースは、覚えた鍵を含めずに鍵ソースのまま書き、読み戻すとその鍵ソースから鍵を読む" do
+      stub_const("SpecMarshalKeys", { "main" => keypair })
+      source_class = Class.new do
+        def initialize(name) = @name = name
+        def current_keypair = SpecMarshalKeys.fetch(@name)
+        def previous_keypairs = []
+      end
+      stub_const("SpecMarshalSource", source_class)
+      provider = described_class.new(key_source: SpecMarshalSource.new("main"))
+      provider.encryption_key
+
+      dumped = Marshal.dump(provider)
+      loaded = Marshal.load(dumped)
+
+      expect(dumped).not_to include(keypair.secret_key)
+      expect(dumped).to include("SpecMarshalSource")
+      expect(loaded.encryption_key.secret.public_key).to eq(keypair.public_key)
+    end
+  end
+
   describe ".encrypted_models" do
     before { @models_before = ::ActiveRecord::Base.descendants }
 
@@ -201,6 +255,14 @@ RSpec.describe PqcRails::ActiveRecord::KeyProvider do
 
       expect(models).to include(encrypted)
       expect(models).not_to include(plain, abstract)
+    end
+  end
+
+  describe ".encrypted_models(ActiveRecordが無い時)" do
+    it "ActiveRecord::Baseが読み込まれていなければ、空の一覧を返す" do
+      hide_const("ActiveRecord::Base")
+
+      expect(described_class.encrypted_models).to eq([])
     end
   end
 end
