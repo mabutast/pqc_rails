@@ -11,8 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `rails generate pqc_rails:install` no longer writes the decrypted Rails credentials to a plaintext
   temporary file when it adds keys. It also overwrites the strings it holds for the generated keys and for the
-  top-level values read from the credentials once it no longer needs them. Copies that Ruby makes internally, for
-  example when the generator splits comma-separated previous keys, cannot be overwritten (see "秘密鍵をメモリに置く範囲" in
+  top-level values read from the credentials once it no longer needs them. Copies that Ruby and its YAML parser
+  make internally, for example when the generator parses the credentials or splits comma-separated previous keys,
+  cannot be overwritten (see "秘密鍵をメモリに置く範囲" in
   `docs/THREAT_MODEL.md`).
 
 ### Changed
