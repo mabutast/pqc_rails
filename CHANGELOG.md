@@ -10,7 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - `rails generate pqc_rails:install` no longer writes the decrypted Rails credentials to a plaintext
-  temporary file when it adds keys. It also overwrites the strings that held the generated keys after writing them.
+  temporary file when it adds keys. It also overwrites the strings that held the generated keys and the key values
+  read from the credentials once it no longer needs them.
 
 ### Changed
 
