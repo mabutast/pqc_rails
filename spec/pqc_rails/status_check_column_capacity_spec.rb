@@ -68,12 +68,14 @@ RSpec.describe PqcRails::StatusCheck, "暗号文が入る列" do
   end
 
   context "本当にDBに接続できない場合" do
-    # ファイルの下のパスはディレクトリを作れないので、SQLiteを開けない(無いディレクトリならアダプタが作ってしまう)。
+    # リンク先の無いシンボリックリンクの下はディレクトリを作れないので、SQLiteを開けない(無いディレクトリならアダプタが作ってしまう)。
+    # Rails 7.1 は親ディレクトリが無い時(ENOENT)だけ、Rails 8.1 はディレクトリを作れない時すべてを NoDatabaseError にする。
+    # この形はどちらにも当たる。ファイルの下のパスは、Rails 7.1 では Errno::EEXIST がそのまま出る。
     # テスト全体の接続は変えず、このクラスだけを繋ぐ。
-    let(:dir) { Dir.mktmpdir.tap { |path| File.write(File.join(path, "file"), "") } }
+    let(:dir) { Dir.mktmpdir.tap { |path| File.symlink(File.join(path, "missing", "target"), File.join(path, "link")) } }
     let(:unreachable_base) do
       stub_const("StatusUnreachableBase", Class.new(::ActiveRecord::Base) { self.abstract_class = true }).tap do |base|
-        base.establish_connection(adapter: "sqlite3", database: File.join(dir, "file", "db.sqlite3"))
+        base.establish_connection(adapter: "sqlite3", database: File.join(dir, "link", "sub", "db.sqlite3"))
       end
     end
     let(:model) do
