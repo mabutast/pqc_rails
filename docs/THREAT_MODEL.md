@@ -57,6 +57,8 @@ PQC対応を「将来義務化されるから備える」という発想で捉�
 | NIST IR 8547(最終版、2026-10-27) | 2030年以降非推奨・2035年以降不許可 | 量子コンピュータに脆弱な公開鍵暗号(RSA、有限体・楕円曲線のDH、ECDSA・EdDSA等)を、強度によらず一律に2030年以降非推奨・2035年以降不許可とします([NIST IR 8547](https://csrc.nist.gov/pubs/ir/8547/final))。pqc_railsの`HybridKem`は古典側のX25519(楕円曲線DH)にFIPS 203のML-KEMを組み合わせた構成です |
 | EU 3当局(EBA・ESMA・EIOPA)合同委員会 (2026-09-23) | 2026年末(NIS協力グループ) | 秋季のリスク報告で、量子コンピュータによる脅威は商用の応用より早く現れうること、ハーベスト攻撃、DORAが最新の暗号を求めていることを挙げ、EUのNIS協力グループによる「加盟国は2026年末までにPQC移行戦略を採択する」という勧告を紹介([JC 2026 29](https://www.esma.europa.eu/sites/default/files/2026-09/JC_2026_29_JC_update_on_risks_and_vulnerabilities_autumn_2026.pdf)) |
 | G7サイバーセキュリティ作業部会 + CISA | — | 共同声明「Preparing for the Post-Quantum Era: A Call to Action」(2026年9月)で暗号資産インベントリの重要性を強調 |
+| 米NSA (2026年12月) | — | 勧告「Immediate Actions to Push Toward Post-Quantum」(PP-26-4956)。国家安全保障システム(NSS)向けに、暗号の利用箇所の棚卸し、TLS 1.3への移行、PQC対応の認証局・証明書・コード署名への切り替えなど6つの措置を、すぐ着手できる順に示します。ハイブリッド鍵交換は[RFC 10024](https://datatracker.ietf.org/doc/rfc10024/)に沿って構成するよう求めています。NSSに適用されるCNSA 2.0は鍵確立にML-KEM-1024を求め、P-384・P-521以外の楕円曲線(X25519を含む)を承認していません([PP-26-4956](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF))。pqc_railsの既定の構成(X25519 + ML-KEM-768)はCNSA 2.0の承認アルゴリズムの組み合わせではありません。ML-KEM-1024への切り替え手順は[MIGRATION.md](MIGRATION.md)にあります |
+| Amazon・Anthropic・Apple・Cloudflare・Google・Microsoft・OpenAI・Oracle (2026-12-02) | — | 米政府の指針を支持し、NISTのPQC標準のアルゴリズムへの移行をできるだけ早く進めるよう組織に促す共同声明([共同声明](https://www.anthropic.com/news/joint-statement-post-quantum-cryptography)) |
 
 参考: 国家量子戦略(改定版)は2026年12月中旬に公表予定です。米国内では大統領令14412に基づき、連邦ID基盤(FICAM・物理アクセス制御)や金融セクター向け(米財務省「Quantum-Readiness Task Force」)など、個別領域への展開が2026年8月以降相次いでいます。2026年9月のDigiCert「World Quantum Readiness Day」では、各国の移行規制の期限が「2030年」に収斂する一方、対象範囲(どのデータ・システムが規制対象か)は国・地域ごとに分裂しているとの指摘があり、pqc_railsが将来複数アルゴリズム(HQC等)へ切替可能な設計を維持しておく価値を裏付けています。
 
@@ -107,11 +109,17 @@ NISTは2025年5月、格子・アイソジェニー・MPC-in-the-Head・多変�
 - pqc_railsが依存するliboqs・mldsa-nativeのようなリファレンス実装も、将来同様のAI支援クリプトアナリシスの対象となりうるため、liboqsのCHANGELOG・セキュリティアドバイザリを継続的に注視する運用とします
 - 将来Round3候補のいずれかを追加サポートする際は、AI支援クリプトアナリシスで突破された候補である・独立した第三者検証が乏しい候補である、といった点を避ける判断材料の一つとして扱います
 
+### AIによる暗号解析の動向
+
+- 2026年12月2日、米国家サイバー長官室(ONCD)・NSA・CISAは共同声明で、米国のAI企業が、現在使われている一部の暗号の安全性に影響する発見を開示したと公表しました。対象のアルゴリズムと発見の内容は公表されていません。3機関は、これらの発見は現在の暗号に対する差し迫った広範な脅威ではないと評価したうえで、デジタル基盤の更新を急ぐよう求めています([共同声明](https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities))
+- 対象が楕円曲線暗号と格子暗号のどちらであっても、`HybridKem`はX25519とML-KEMの一方が破られた場合に、もう一方で共有鍵を守る構成です。AIによる暗号解析の対象には、上の「追加デジタル署名方式(NIST Round3)の動向」に記載したHAWKと同じく、liboqsのような実装も含まれうるため、liboqsのセキュリティアドバイザリを継続して確認します
+
 ### 格子問題の安全性根拠に関する監視対象の研究
 
 ML-KEM(FIPS 203)・ML-DSA(FIPS 204)はいずれも格子問題(Module-LWE/Module-SIS)の計算困難性に安全性の根拠を置いています。この根拠そのものを対象とする理論研究のうち、監視を継続しているものを記録します。
 
 - **二面体coset問題(DCP)の多項式時間量子アルゴリズム**: AWS暗号研究グループのDaniel R. Simon氏が2026年8月、DCPを多項式時間で解く量子アルゴリズムを提唱しました([IACR ePrint 2026/1591](https://eprint.iacr.org/2026/1591))。DCPは格子問題と関連が指摘される問題です。2026年9月時点で、この結果からML-KEM/ML-DSAへの具体的な攻撃手法や必要資源の見積もりは示されておらず、pqc_railsの実装を変更する必要はありません。ただし格子問題の安全性根拠そのものに関わる理論的動向であるため、査読・検証の進展を継続的に注視します。
+- **モジュール格子に対する準多項式時間の量子アルゴリズム**: Anthropicは2026年11月、整数格子とモジュール格子の問題を準多項式時間で解く量子アルゴリズムを含む4本の論文と、その主定理のLean 4による形式化を公開しました([anthropics/formal-math](https://github.com/anthropics/formal-math/tree/main/lattices))。対象には、ML-KEM・ML-DSAと同じ種類の問題(2のべき乗次の円分環上のModule-LWE)が含まれます。公開元は、結果は漸近的なもので、ML-KEM・ML-DSAのパラメータでは実用的なアルゴリズムではないとしています。物理的に実行できるかを見積もった独立のプレプリント([arXiv:2612.02416](https://arxiv.org/abs/2612.02416)、査読未了)は、このアルゴリズムが既存の手法より有利になる規模では、宇宙の物理的な限界を超える資源が要ると試算しています。pqc_railsの実装を変更する必要はありませんが、上のDCPの研究と同じく、検証の進展を注視します。
 
 ### 実測値: セッションCookieサイズの増加
 
