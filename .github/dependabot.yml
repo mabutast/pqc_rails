@@ -1,0 +1,13 @@
+# ワークフローで使う GitHub Actions のアクションの更新を月1回提案し、1つのプルリクエストにまとめる。
+# gem の依存（Gemfile.lock・gemfiles/*.gemfile.lock）は対象にしない。利用者のアプリでは gemspec の範囲の中で
+# 利用者の bundler が版を選ぶため、ここで固定した版は開発と CI でしか使われない。脆弱性は Dependabot alerts と CI の bundle-audit で見つける。
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      github-actions:
+        patterns:
+          - "*"
