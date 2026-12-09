@@ -46,7 +46,7 @@ jobs:
           - { platform: aarch64-linux-musl, runner: ubuntu-24.04-arm, image: "alpine:3.20" }
           - { platform: arm64-darwin, runner: macos-15, image: "" }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -84,7 +84,7 @@ jobs:
         if: matrix.image == ''
         run: brew list cmake >/dev/null 2>&1 || brew install cmake; script/build-native-liboqs
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: liboqs-${{ matrix.platform }}
           path: lib/pqc_rails/native/
@@ -94,7 +94,7 @@ jobs:
     needs: liboqs
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -103,7 +103,7 @@ jobs:
           ruby-version: "3.4"
           bundler-cache: true
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: liboqs-*
           path: native
@@ -118,7 +118,7 @@ jobs:
           done
           ls -l pkg
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: native-gems
           path: pkg/*.gem
@@ -140,11 +140,11 @@ jobs:
           - { platform: aarch64-linux-musl, runner: ubuntu-24.04-arm, image: alpine }
           - { platform: arm64-darwin, runner: macos-15, image: "" }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: native-gems
           path: pkg

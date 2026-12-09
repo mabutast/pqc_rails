@@ -13,11 +13,11 @@ jobs:
       LIBOQS_INSTALL_PREFIX: ${{ github.workspace }}/.liboqs
       BUNDLE_LOCKFILE_CHECKSUMS: "true"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Cache liboqs
         id: cache-liboqs
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ env.LIBOQS_INSTALL_PREFIX }}
           key: liboqs-${{ runner.os }}-${{ env.LIBOQS_VERSION }}-v2
@@ -81,11 +81,11 @@ jobs:
       LIBOQS_INSTALL_PREFIX: ${{ github.workspace }}/.liboqs
       BUNDLE_GEMFILE: ${{ github.workspace }}/gemfiles/rails_${{ matrix.rails }}.gemfile
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Cache liboqs
         id: cache-liboqs
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ env.LIBOQS_INSTALL_PREFIX }}
           key: liboqs-${{ runner.os }}-${{ env.LIBOQS_VERSION }}-v2
@@ -152,14 +152,14 @@ jobs:
       LIBOQS_INSTALL_PREFIX: ${{ github.workspace }}/.liboqs
       BUNDLE_GEMFILE: ${{ github.workspace }}/gemfiles/rails_8.1_databases.gemfile
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install database client libraries
         run: sudo apt-get update && sudo apt-get install -y libpq-dev default-libmysqlclient-dev
 
       - name: Cache liboqs
         id: cache-liboqs
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ env.LIBOQS_INSTALL_PREFIX }}
           key: liboqs-${{ runner.os }}-${{ env.LIBOQS_VERSION }}-v2
@@ -197,7 +197,7 @@ jobs:
     # `gem install`した場合に、liboqsの自動ビルド〜動作までがgreenのままであることを検証する。
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install build dependencies
         run: sudo apt-get update && sudo apt-get install -y cmake build-essential

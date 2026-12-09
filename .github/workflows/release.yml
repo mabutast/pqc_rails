@@ -18,7 +18,7 @@ jobs:
       id-token: write
     environment: release
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -45,7 +45,7 @@ jobs:
           attestations: false
 
       # release-gem が設定した RubyGems.org の認証情報で、プラットフォーム別のgemも公開する
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: native-gems
           path: native-gems
